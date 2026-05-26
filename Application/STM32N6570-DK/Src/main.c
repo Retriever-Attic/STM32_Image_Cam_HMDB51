@@ -207,14 +207,21 @@ int main(void)
 #endif
 
     ts[0] = HAL_GetTick();
+    uint32_t cyc_start = DWT->CYCCNT;
     /* run ATON inference */
     ret = stai_network_run(network_context, STAI_MODE_SYNC);
     assert(ret == 0);
     ts[1] = HAL_GetTick();
+    uint32_t cyc_end = DWT->CYCCNT;
+    uint32_t cycles = cyc_end - cyc_start;
+    float inference_us = (float)cycles / 800.0f;  // CPU 800MHz 기준
 
     Network_Postprocess();
 
-    Display_NetworkOutput(ts[1] - ts[0]);
+//    Display_NetworkOutput(ts[1] - ts[0]);
+    Display_NetworkOutput((uint32_t)(inference_us / 1000.0f));
+    printf("Inference: %.3f ms (%lu cycles)\n", inference_us / 1000.0f, cycles);
+
     /* Discard nn_out region (used by pp_input and pp_outputs variables) to avoid Dcache evictions during nn inference */
     for (int i = 0; i < number_output; i++)
     {
@@ -269,6 +276,11 @@ static void Hardware_init(void)
 
   IAC_Config();
   set_clk_sleep_mode();
+
+  // DWT 초기화 (Hardware_init() 안에 한번만 추가)
+  CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+  DWT->CYCCNT = 0;
+  DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
 
 }
 
